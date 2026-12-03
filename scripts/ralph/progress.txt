@@ -46,3 +46,12 @@ Started: 2026-12-03
   - Malformed test lines can match a loose CLF regex if timestamps are invalid (e.g. `99/Bad/2026`), so self-check/parser loops must wrap `datetime.strptime` cleanly.
   - `data/raw/access.log`, `firewall.csv`, and `ground_truth_incidents.json` for seed 42 are now generated locally (gitignored) and ready for Phase 3/4 ETL & SQL verification.
 ---
+
+## 2026-12-03 - US-006
+- Implemented `src/etl/parsers.py` (`CLF_LINE_REGEX`, fast offset-aware `parse_clf_timestamp`, `parse_iso_timestamp`, `QuarantineWriter`, `QuarantineReason`, `WEB_LOG_SCHEMA` & `FIREWALL_LOG_SCHEMA` via `pandera.pandas`).
+- Added `tests/test_parsers.py` covering 25+ CLF edge cases, timezone offsets (`-0700`, `+0530`, `+0000`), quarantine reason codes, and firewall CSV validation.
+- Verified `ruff check`, `ruff format --check`, `mypy`, and 47/47 unit tests (`pytest -m "not db" -W error::FutureWarning`).
+- **Learnings for future iterations:**
+  - Use `import pandera.pandas as pa` and `pd.DatetimeTZDtype(tz="UTC")` with `Pandera 0.36.0` + `Pandas 3.1.2` for zero `FutureWarning`s.
+  - `@lru_cache` on `is_valid_ip` and `_cached_tz` plus regex timestamp parsing avoids expensive per-line `strptime` and `ipaddress` calls.
+---
