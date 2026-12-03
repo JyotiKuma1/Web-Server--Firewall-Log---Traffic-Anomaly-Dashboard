@@ -1,0 +1,40 @@
+brute_force:
+  window_minutes: 5
+  min_failures: 15
+  status_codes: [401, 403]
+
+directory_scan:
+  window_minutes: 60
+  min_distinct_404_paths: 20
+
+volumetric_anomaly:
+  rolling_window_hours: 24
+  z_score_threshold: 2.5
+
+endpoint_reliability:
+  min_requests: 50
+  warning_5xx_pct: 5.0
+  high_5xx_pct: 15.0
+
+port_scan:
+  window_minutes: 10
+  min_distinct_dropped_ports: 10
+
+threat_score:
+  weights:
+    brute_force: 0.30
+    directory_scan: 0.25
+    volumetric_share: 0.20
+    firewall_drops: 0.25
+  normalization_caps:
+    brute_force_failures: 50
+    directory_scan_paths: 60
+    volumetric_share_pct: 10.0
+    firewall_drops: 25
+  action_bands:
+    block_min: 80.0
+    rate_limit_min: 60.0
+    monitor_min: 30.0
+
+reporting:
+  cidr_aggregation_min_ips: 3

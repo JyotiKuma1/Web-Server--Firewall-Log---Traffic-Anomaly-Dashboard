@@ -14,3 +14,11 @@ Started: 2026-12-03
   - `ruff format` scans Python codeblocks in Markdown unless `include = ["src/**/*.py", "tests/**/*.py"]` is configured under `[tool.ruff]`.
   - Keep `.venv` and `.gravitas/` ignored in `.gitignore`.
 ---
+
+## 2026-12-03 - US-002
+- Created `docker-compose.yml` (PostgreSQL 17, `pg_isready` healthcheck, `pgdata` volume, optional `pgadmin` profile), `config/thresholds.yaml`, `src/config.py` (`load_settings()`, `ConfigurationError`, frozen dataclasses, `config_hash`), `tests/conftest.py`, and `tests/test_config.py`.
+- Verified `docker compose config --quiet` (exited 0), `ruff check`, `ruff format --check`, `mypy`, and 7/7 pytest tests in `tests/test_config.py`.
+- **Learnings for future iterations:**
+  - `src/config.py` strictly rejects unknown/missing YAML keys and weight sums outside `1.0 +/- 1e-6`, exposing `Settings.config_hash` (64-char SHA-256).
+  - Docker Desktop daemon is currently stopped (`open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified`); live PostgreSQL container execution (`US-003`) will need Docker Desktop started.
+---
