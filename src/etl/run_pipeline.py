@@ -36,6 +36,7 @@ from src.etl.parsers import (
     parse_firewall_lines,
     parse_web_lines,
 )
+from src.etl.reporting import evaluate_ground_truth, generate_reports
 from src.etl.transformers import (
     make_ip_anonymizer,
     transform_firewall_chunk,
@@ -460,12 +461,14 @@ def run_pipeline(
     anonymize_ip: bool = False,
     anonymize_mode: str = "hmac",
     export: bool = False,
+    evaluate: Path | None = None,
     config_path: Path = Path("config/thresholds.yaml"),
     env_path: Path | None = Path(".env"),
     dry_run: bool = False,
     log_level: str | None = None,
     quarantine_dir: Path = Path("data/quarantine"),
     export_dir: Path = Path("data/processed"),
+    reports_dir: Path = Path("reports"),
     reconciliation_hook: Any | None = None,
 ) -> tuple[list[BatchResult], int]:
     """Execute the full chunked ETL pipeline and return (results, exit_code)."""
@@ -486,9 +489,17 @@ def run_pipeline(
         logger.error("chunk_size must be positive, got %d", active_chunk_size)
         return [], 2
 
-    if not inputs:
-        logger.error("At least one --input file is required.")
+    if not inputs and evaluate is None:
+        logger.error("At least one --input file or --evaluate manifest is required.")
         return [], 2
+
+    if evaluate is not None:
+        if dry_run:
+            logger.error("--evaluate cannot run in --dry-run mode without database views.")
+            return [], 2
+        if not evaluate.is_file():
+            logger.error("Evaluation ground-truth file not found: %s", evaluate)
+            return [], 2
 
     ip_redactor = None
     if anonymize_ip:
@@ -669,6 +680,31 @@ def run_pipeline(
             except (SQLAlchemyError, psycopg.Error, OSError) as exc:
                 logger.error("Star-schema export failed: %s", exc, extra={"run_id": run_id})
                 return results, 5
+
+        if evaluate is not None and not dry_run and engine is not None:
+            try:
+                eval_res = evaluate_ground_truth(
+                    engine=engine,
+                    settings=settings,
+                    ground_truth_path=evaluate,
+                    reports_dir=reports_dir,
+                    run_id=run_id,
+                )
+                logger.info(
+                    "Evaluation complete: recall=%.4f precision=%.4f f1=%.4f json=%s md=%s",
+                    eval_res.overall_recall,
+                    eval_res.overall_precision,
+                    eval_res.overall_f1,
+                    eval_res.json_report_path,
+                    eval_res.md_report_path,
+                    extra={"run_id": run_id},
+                )
+            except (ValueError, json.JSONDecodeError) as exc:
+                logger.error("Invalid ground-truth manifest: %s", exc, extra={"run_id": run_id})
+                return results, 6
+            except (SQLAlchemyError, psycopg.Error, OSError) as exc:
+                logger.error("Evaluation failed: %s", exc, extra={"run_id": run_id})
+                return results, 5
     except Exception as exc:  # pragma: no cover - unexpected safety net
         logger.exception("Unexpected internal error: %s", exc, extra={"run_id": run_id})
         return results, 1
@@ -710,6 +746,13 @@ def main(
         bool,
         typer.Option("--export", help="Export Parquet and CSV star-schema tables."),
     ] = False,
+    evaluate: Annotated[
+        Path | None,
+        typer.Option(
+            "--evaluate",
+            help="Evaluate SQL detections against a ground_truth_incidents.json manifest.",
+        ),
+    ] = None,
     config: Annotated[
         Path,
         typer.Option("--config", help="Path to thresholds.yaml configuration."),
@@ -735,12 +778,78 @@ def main(
         anonymize_ip=anonymize_ip,
         anonymize_mode=anonymize_mode,
         export=export,
+        evaluate=evaluate,
         config_path=config,
         dry_run=dry_run,
         log_level=log_level,
     )
     if exit_code != 0:
         raise typer.Exit(code=exit_code)
+
+
+@app.command("report")
+def report_command(
+    out_dir: Annotated[
+        Path,
+        typer.Option("--out-dir", help="Directory for Markdown/CSV summary and mitigation files."),
+    ] = Path("reports"),
+    config: Annotated[
+        Path,
+        typer.Option("--config", help="Path to thresholds.yaml configuration."),
+    ] = Path("config/thresholds.yaml"),
+    aggregate_cidr: Annotated[
+        bool,
+        typer.Option(
+            "--aggregate-cidr/--no-aggregate-cidr",
+            help="Collapse >= N offending IPs sharing a /24 subnet into CIDR rules.",
+        ),
+    ] = True,
+    cidr_min_ips: Annotated[
+        int | None,
+        typer.Option(
+            "--cidr-min-ips",
+            help="Override minimum offending IPs in a /24 subnet before CIDR aggregation.",
+        ),
+    ] = None,
+    log_level: Annotated[
+        str | None,
+        typer.Option("--log-level", help="Logging verbosity (INFO, DEBUG, WARNING, ERROR)."),
+    ] = None,
+) -> None:
+    """Export reconciled weekly anomaly summary (MD/CSV) and mitigation CSV."""
+    try:
+        settings = load_settings(
+            thresholds_path=config,
+            env_path=Path(".env") if Path(".env").is_file() else None,
+        )
+    except ConfigurationError as exc:
+        logger.error("Configuration error: %s", exc)
+        raise typer.Exit(code=6) from exc
+
+    configure_logging(log_level or settings.etl.log_level)
+    engine: Engine | None = None
+    try:
+        engine = build_engine(settings)
+        bundle = generate_reports(
+            engine=engine,
+            settings=settings,
+            out_dir=out_dir,
+            aggregate_cidr=aggregate_cidr,
+            cidr_min_ips=cidr_min_ips,
+        )
+        logger.info(
+            "Reports generated: weekly_md=%s weekly_csv=%s mitigation_csv=%s rows=%d",
+            bundle.weekly_md_path,
+            bundle.weekly_csv_path,
+            bundle.mitigation_csv_path,
+            bundle.mitigation_row_count,
+        )
+    except (SQLAlchemyError, psycopg.Error, OSError) as exc:
+        logger.error("Report generation failed: %s", exc)
+        raise typer.Exit(code=5) from exc
+    finally:
+        if engine is not None:
+            engine.dispose()
 
 
 if __name__ == "__main__":

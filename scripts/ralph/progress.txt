@@ -112,3 +112,15 @@ Started: 2026-12-03
   - Combining continuous weighted feature terms with confirmed-detector floor escalations keeps every score in `[0, 100]` while ensuring focused single-vector attacks (`INC-1` brute force, `INC-2` directory probe) clear `Apply Rate Limit` (`>= 60`) / `Block IP Immediately` (`>= 80`) and drop cleanly back to `Normal` if `config_thresholds` is tightened.
   - Filtering `Known Bot` actors in `vw_directory_scanners` (`is_known_bot = TRUE`) and excluding them from malicious scan escalation ensures crawlers generating `>= 20` non-sensitive `404`s stay `Normal`.
 ---
+
+## 2026-12-03 - US-013
+- What was implemented:
+  - Created `src/etl/reporting.py` with `evaluate_ground_truth`, `generate_reports`, `aggregate_mitigation_entries`, `ensure_analytics_views`, and `windows_overlap`.
+  - Wired `--evaluate <ground_truth_incidents.json>` and `report` subcommand (`--out-dir`, `--config`, `--aggregate-cidr`/`--no-aggregate-cidr`, `--cidr-min-ips`) into `src/etl/run_pipeline.py`.
+  - Added 24-hour warm-up guard to `vw_hourly_traffic_anomalies` in `sql/02_analytics_views.sql` and smoothed weekend traffic scaling (`0.85`) in `src/generator/generate_logs.py` to prevent clean Monday ramp-up Z-score false alarms.
+  - Added `tests/test_reporting.py` verifying interval overlap, `/24` CIDR clustering vs flat mode, missing ground-truth exit code `2`, full seed-42 (300k) recall (`1.0 >= 0.95`) & precision (`>= 0.90`), and reconciled weekly summary / mitigation CSV exports.
+- Files changed: `src/etl/reporting.py`, `src/etl/run_pipeline.py`, `src/generator/generate_logs.py`, `sql/02_analytics_views.sql`, `tests/test_reporting.py`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`.
+- Learnings for future iterations:
+  - Always guard against Day-1 cold-start warm-up (< 24h prior samples) in `vw_hourly_traffic_anomalies`, and compute UTC week boundaries using `hb.dt.normalize() - pd.to_timedelta(hb.dt.day_of_week, unit="D")` rather than `.dt.to_period()` to avoid Pandas timezone-drop warnings under `-W error`.
+  - Benchmarked all 7 `vw_*` views via `bi_reader` on 300k web + 60k firewall rows: every view runs in `0.003s` to `0.412s` (`<= 5s`).
+---

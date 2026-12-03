@@ -39,6 +39,9 @@ rolling_stats AS (
         cur.request_count,
         cur.error_count,
         cfg.volumetric_z_score_threshold,
+        cfg.volumetric_rolling_window_hours,
+        (SELECT COUNT(*)::bigint FROM hourly_series) AS total_hours,
+        COUNT(prev.request_count)::bigint AS prev_hours_count,
         AVG(prev.request_count)::double precision AS rolling_mean,
         STDDEV_SAMP(prev.request_count)::double precision AS rolling_std
     FROM hourly_series cur
@@ -53,7 +56,8 @@ rolling_stats AS (
         cur.hour_bucket,
         cur.request_count,
         cur.error_count,
-        cfg.volumetric_z_score_threshold
+        cfg.volumetric_z_score_threshold,
+        cfg.volumetric_rolling_window_hours
 )
 SELECT
     hour_bucket,
@@ -67,6 +71,8 @@ SELECT
     END AS z_score,
     CASE
         WHEN rolling_mean IS NULL OR rolling_std IS NULL OR rolling_std = 0.0 THEN FALSE
+        WHEN total_hours >= volumetric_rolling_window_hours
+             AND prev_hours_count < volumetric_rolling_window_hours THEN FALSE
         ELSE ((request_count::double precision - rolling_mean) / rolling_std)
             > volumetric_z_score_threshold
     END AS is_anomaly

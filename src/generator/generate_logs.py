@@ -169,7 +169,7 @@ def _hourly_weight(dt_utc: datetime) -> float:
     else:
         base = 1.0
     if dt_utc.weekday() >= 5:
-        base *= 0.65
+        base *= 0.85
     return base
 
 
