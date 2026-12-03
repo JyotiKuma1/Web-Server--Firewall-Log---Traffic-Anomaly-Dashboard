@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weblog-analytics.local/schemas/ground_truth_incidents.v1.json",
+  "title": "Ground Truth Incidents Manifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "seed",
+    "days",
+    "start_utc",
+    "end_utc",
+    "target_lines",
+    "web_lines_written",
+    "firewall_rows_written",
+    "malformed_injected",
+    "daytime_to_night_ratio",
+    "incidents",
+    "negative_controls"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0" },
+    "seed": { "type": "integer" },
+    "days": { "type": "integer", "minimum": 1 },
+    "start_utc": { "type": "string", "format": "date-time" },
+    "end_utc": { "type": "string", "format": "date-time" },
+    "target_lines": { "type": "integer", "minimum": 1 },
+    "web_lines_written": { "type": "integer", "minimum": 1 },
+    "firewall_rows_written": { "type": "integer", "minimum": 1 },
+    "malformed_injected": { "type": "integer", "minimum": 0 },
+    "daytime_to_night_ratio": { "type": "number", "minimum": 0 },
+    "incidents": {
+      "type": "array",
+      "minItems": 5,
+      "items": {
+        "type": "object",
+        "required": [
+          "incident_id",
+          "type",
+          "src_ips",
+          "start_utc",
+          "end_utc",
+          "target_endpoints",
+          "expected_signal",
+          "expected_recommended_action",
+          "observed_metric_value"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "incident_id": { "type": "string", "pattern": "^INC-[0-9]+$" },
+          "type": {
+            "type": "string",
+            "enum": [
+              "brute_force",
+              "directory_scan",
+              "volumetric_spike",
+              "endpoint_outage",
+              "port_scan_web_probe"
+            ]
+          },
+          "src_ips": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "start_utc": { "type": "string", "format": "date-time" },
+          "end_utc": { "type": "string", "format": "date-time" },
+          "target_endpoints": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "expected_signal": { "type": "string", "minLength": 1 },
+          "expected_recommended_action": { "type": "string", "minLength": 1 },
+          "observed_metric_value": { "type": "number" }
+        }
+      }
+    },
+    "negative_controls": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["ip", "role", "expected_flagged"],
+        "additionalProperties": false,
+        "properties": {
+          "ip": { "type": "string", "minLength": 1 },
+          "role": { "type": "string", "minLength": 1 },
+          "expected_flagged": { "type": "boolean", "const": false }
+        }
+      }
+    }
+  }
+}

@@ -38,3 +38,11 @@ Started: 2026-12-03
 - **Learnings for future iterations:**
   - Sampling pre-built Faker IP pools with NumPy keeps 10k-line generation fast; always keep default `--start-date` fixed (`2026-10-01`) so identical flags yield byte-identical SHA-256 across calendar days.
 ---
+
+## 2026-12-03 - US-005
+- Added `config/ground_truth_schema.json` and extended `src/generator/generate_logs.py` to inject `INC-1` through `INC-5`, run metric self-checks, and validate/emit `ground_truth_incidents.json`.
+- Verified `ruff check`, `ruff format --check`, `mypy`, 12/12 unit tests (`pytest -m "not db"`), and full 300k-line default CLI run (`299705` web lines, `600` malformed, `59983` firewall rows).
+- **Learnings for future iterations:**
+  - Malformed test lines can match a loose CLF regex if timestamps are invalid (e.g. `99/Bad/2026`), so self-check/parser loops must wrap `datetime.strptime` cleanly.
+  - `data/raw/access.log`, `firewall.csv`, and `ground_truth_incidents.json` for seed 42 are now generated locally (gitignored) and ready for Phase 3/4 ETL & SQL verification.
+---
