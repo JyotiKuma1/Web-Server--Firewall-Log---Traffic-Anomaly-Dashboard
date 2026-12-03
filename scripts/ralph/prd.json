@@ -1,0 +1,331 @@
+{
+  "project": "WebLogAnomalyAnalytics",
+  "branchName": "ralph/web-log-anomaly-analytics",
+  "description": "Phases 2-5 MVP: Governed PostgreSQL 17 analytical warehouse, chunked Python 3.12+/Pandas 3.x ETL pipeline, deterministic synthetic web and firewall log generator, statistical SQL anomaly detection views, ground-truth evaluation, and 3-page Streamlit + Plotly dashboard with Parquet/CSV star-schema export.",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Scaffold repository structure, env templates, and normalized project docs",
+      "description": "As a developer, I want the canonical directory skeleton, environment templates, pyproject.toml, and normalized docs in place so all subsequent phases follow the documented project layout.",
+      "acceptanceCriteria": [
+        "Create directories: config/, data/raw/, data/processed/, data/quarantine/, docs/, sql/, src/generator/, src/etl/, src/app/, tests/, dashboard/assets/, reports/",
+        "Create .gitkeep files in data/raw/, data/processed/, data/quarantine/, and dashboard/assets/",
+        "Copy PROJECT (1).md to PROJECT.md and 01_SRS (1).md to docs/01_SRS.md without altering requirement IDs",
+        "Create .gitignore ignoring .venv/, __pycache__/, .env, data/raw/*, data/processed/*, data/quarantine/* (preserving .gitkeep), and reports/*",
+        "Create .env.example with dummy values for POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_IMAGE_TAG, DB_SCHEMA, CHUNK_SIZE, MAX_QUARANTINE_RATE, ANON_HMAC_KEY, LOG_LEVEL",
+        "Create pyproject.toml requiring Python >=3.12 with Core (pandas>=3.0, numpy, scipy, pyarrow), Validation (pandera), Database (sqlalchemy>=2.0, psycopg[binary]>=3.2), Config (python-dotenv, pyyaml), Generator (faker), CLI (typer), App (streamlit, plotly), and Dev (pytest, pytest-cov, ruff, mypy) dependency groups plus ruff/pytest/mypy config",
+        "Create empty src/__init__.py, src/generator/__init__.py, src/etl/__init__.py, src/app/__init__.py, tests/__init__.py",
+        "ruff check passes on the scaffolded Python files",
+        "Typecheck passes"
+      ],
+      "priority": 1,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-002",
+      "title": "Add Docker Compose PostgreSQL 17 setup and YAML/.env config loader",
+      "description": "As an operator, I want a containerized PostgreSQL 17 service and a validated configuration loader so database credentials and detection thresholds are cleanly separated.",
+      "acceptanceCriteria": [
+        "Create docker-compose.yml running PostgreSQL 17 (${POSTGRES_IMAGE_TAG:-17-alpine}) with pg_isready healthcheck, persistent named volume, .env wiring, and optional pgadmin profile",
+        "Create config/thresholds.yaml with harmonized defaults (brute force >= 15 401/403 in 5 min, directory scan >= 20 distinct 404s in 1 h, Z-score > 2.5 over 24 h trailing baseline, outage >= 5% / >= 15% 5xx with >= 50 requests, port scan >= 10 distinct dropped ports in 10 min, score weights summing to 1.0, action bands >= 80, 60-79, 30-59, < 30)",
+        "Create src/config.py exposing load_settings() -> Settings returning frozen dataclasses from .env and config/thresholds.yaml",
+        "Raise explicit ConfigurationError when unknown YAML keys exist or threat-score weights do not sum to 1.0 +/- 1e-6",
+        "Compute and expose deterministic config_hash (SHA-256 of canonical threshold config)",
+        "Create tests/conftest.py and unit tests verifying valid/invalid YAML and .env settings loading",
+        "ruff check passes",
+        "Tests pass",
+        "Typecheck passes"
+      ],
+      "priority": 2,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-003",
+      "title": "Create idempotent PostgreSQL warehouse schema, constraints, indexes, and roles",
+      "description": "As a data engineer, I want an idempotent DDL script defining fact, dimension, audit, and threshold tables with indexes and least-privilege roles so warehouse ingestion and queries scale safely.",
+      "acceptanceCriteria": [
+        "Create sql/01_schema.sql creating ingestion_batches, server_logs, firewall_logs, dim_endpoints, dim_ip_profiles, and config_thresholds using IF NOT EXISTS",
+        "Use TIMESTAMPTZ for all timestamps, PRIMARY KEYs, FOREIGN KEYs to ingestion_batches(batch_id), NOT NULL constraints, and CHECK constraints (status_code BETWEEN 100 AND 599, bytes_sent >= 0, firewall action IN ('ALLOW', 'DENY', 'DROP'), dst_port BETWEEN 0 AND 65535)",
+        "Create BRIN index on server_logs(event_time), B-tree indexes on server_logs(ip_address, event_time) and firewall_logs(src_ip, event_time), composite indexes on (status_code, event_time) and (endpoint_path, status_code), and unique index on dedup_key for both log tables",
+        "Provision roles loader (read/write) and bi_reader (SELECT on views and dimensions only)",
+        "Verify sql/01_schema.sql executes twice consecutively on PostgreSQL 17 with zero errors and invalid constraint inserts are rejected in DB tests",
+        "Tests pass",
+        "Typecheck passes"
+      ],
+      "priority": 3,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-004",
+      "title": "Build deterministic baseline synthetic web and firewall log generator",
+      "description": "As a data scientist, I want a seeded generator emitting Combined Log Format web logs, firewall CSV logs, benign noise, and malformed lines so reproducible baseline traffic can be produced on demand.",
+      "acceptanceCriteria": [
+        "Create src/generator/generate_logs.py with CLI options --seed (default 42), --days (7-14, default 10), --target-lines (200000-500000, default 300000), --start-date, --malformed-rate (default 0.002), and --out-dir (default data/raw)",
+        "Generate Apache/Nginx CLF web lines using diurnal/weekday Poisson arrivals where mean 09:00-17:00 volume is >= 3x mean 01:00-05:00 volume, with zero synthetic markers in log format",
+        "Generate firewall.csv (~15-25% of web volume) with columns event_time, src_ip, dst_ip, dst_port, protocol, action, rule_id, bytes_transferred covering ALLOW, DENY, and DROP",
+        "Inject benign heavy users, Googlebot-style legitimate crawlers, and exact malformed_rate corrupt lines",
+        "Two runs with identical arguments produce byte-identical access.log and firewall.csv (equal SHA-256)",
+        "Add unit tests verifying determinism, line-count tolerance (+/-1%), diurnal ratio, and firewall column domain",
+        "ruff check passes",
+        "Tests pass",
+        "Typecheck passes"
+      ],
+      "priority": 4,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-005",
+      "title": "Add five labeled incidents and ground-truth manifest schema to generator",
+      "description": "As a QA engineer, I want the generator to inject five realistic security and reliability incidents and emit a schema-validated ground-truth manifest so detector precision and recall can be measured.",
+      "acceptanceCriteria": [
+        "Extend src/generator/generate_logs.py to inject INC-1 (brute force > 15 401/403 on POST /api/login in 5 min), INC-2 (directory scan > 30 distinct 404 paths in 1 h), INC-3 (volumetric spike with hourly Z > 3.0), INC-4 (/api/v1/checkout > 15% 500/502/503 over 2 h), and INC-5 (firewall DROP across >= 10 distinct dst ports followed within 30 min by web probing)",
+        "Emit ground_truth_incidents.json containing per-incident incident_id, type, src_ips, start_utc, end_utc, target_endpoints, expected_signal, expected_recommended_action, plus negative-control entries with expected_flagged: false and malformed_injected count",
+        "Create versioned JSON Schema for ground_truth_incidents.json and validate emitted manifest against it",
+        "Add generator self-check recomputing each injected incident metric from emitted files and asserting thresholds are exceeded",
+        "Add unit tests verifying manifest schema validation, determinism of ground_truth_incidents.json, and all 5 incident thresholds",
+        "ruff check passes",
+        "Tests pass",
+        "Typecheck passes"
+      ],
+      "priority": 5,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-006",
+      "title": "Implement CLF and firewall parsers, Pandera validation, and quarantine writer",
+      "description": "As a data engineer, I want strict regex and CSV parsers with Pandera chunk validation and JSONL dead-letter quarantine so zero malformed lines are silently dropped.",
+      "acceptanceCriteria": [
+        "Create src/etl/parsers.py with precompiled named-group regex extracting ip, ident, user, timestamp, method, raw_target, protocol, status, bytes, referer, user_agent including escaped quotes and '-' placeholders",
+        "Parse explicit timezone offsets (-0700, +0530, +0000, DST boundaries) and normalize all timestamps to UTC",
+        "Parse firewall CSV rows validating IPv4/IPv6 addresses, dst_port in 0-65535, action in {ALLOW, DENY, DROP}, and UTC timestamps",
+        "Validate parsed web and firewall DataFrame chunks with Pandera schemas (status 100-599, non-negative bytes, valid HTTP method, valid IP)",
+        "Write every failed line to data/quarantine/<batch_id>_<source>.jsonl with line_number, raw_line, reason_code, reason_detail, batch_id using the documented enum (REGEX_NO_MATCH, BAD_TIMESTAMP, BAD_IP, BAD_STATUS, BAD_BYTES, BAD_METHOD, FIELD_TOO_LONG, ENCODING_ERROR, FW_BAD_ACTION, FW_BAD_PORT, FW_BAD_COLUMNS)",
+        "Create tests/test_parsers.py with >= 25 CLF edge cases, timezone offset tests, firewall validation tests, and invalid-row quarantine assertions",
+        "ruff check passes",
+        "Tests pass",
+        "Typecheck passes"
+      ],
+      "priority": 6,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-007",
+      "title": "Add ordered user-agent classifier and format auto-detection to parsers",
+      "description": "As a data engineer, I want ordered user-agent classification and automatic input format detection so web and firewall logs are categorized accurately without manual overrides.",
+      "acceptanceCriteria": [
+        "Add classify_user_agent() in src/etl/parsers.py returning client_type in {Browser, Known Bot, Script/CLI, Suspicious Scanner} using ordered rules (empty or '-' -> Script/CLI, suspicious scanner signatures before known bots, known bots before scripts, browser fallback)",
+        "Implement detect_format() supporting --format {web,firewall,auto} by sampling the first 100 non-empty lines and raising an explicit FormatDetectionError (mapped to CLI exit code 2) on ambiguous input",
+        "Add unit tests in tests/test_parsers.py covering rule ordering, mixed-format rejection, and a labeled fixture of >= 100 user-agent strings achieving >= 95% accuracy",
+        "ruff check passes",
+        "Tests pass",
+        "Typecheck passes"
+      ],
+      "priority": 7,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-008",
+      "title": "Implement Pandas 3.x CoW-safe transformers and IP anonymization",
+      "description": "As a data engineer, I want Copy-on-Write-safe Pandas 3.x chunk transformations, ordinal deduplication keys, and optional IP anonymization so derived columns and privacy rules remain deterministic.",
+      "acceptanceCriteria": [
+        "Create src/etl/transformers.py using strictly Pandas 3.x CoW-safe patterns (.loc, .assign(), explicit string/category/datetime64[ns, UTC] dtypes, h/min offset aliases)",
+        "Derive raw_endpoint, normalized endpoint_path (strip query string, percent-decode, empty -> '/'), integer bytes ('-' -> 0), status_category (2xx Success, 3xx Redirect, 4xx Client Error, 5xx Server Error, Other), hour_bucket, and day_of_week",
+        "Compute ordinal-aware dedup_key = SHA-256(normalized_raw_line || ordinal) per occurrence index within each file so identical requests in the same second stay distinct while overlapping rotation files deduplicate",
+        "Implement --anonymize-ip with --anonymize-mode {hmac,truncate}: hmac uses ANON_HMAC_KEY preserving exact distinct-IP cardinality; truncate masks IPv4 to /24 (and IPv6 /48); ensure zero raw IPs appear in transformed rows, exports, or quarantine files when enabled",
+        "Create tests/test_transformers.py with a >= 50-row golden-file test and anonymization cardinality/leakage tests passing under pytest -W error::FutureWarning",
+        "ruff check passes",
+        "Tests pass",
+        "Typecheck passes"
+      ],
+      "priority": 8,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-009",
+      "title": "Implement transactional COPY loader, idempotency, and dimension refresh",
+      "description": "As a data engineer, I want transactional PostgreSQL COPY ingestion with file checksum idempotency and dimension table refreshes so repeated or failed loads never corrupt warehouse state.",
+      "acceptanceCriteria": [
+        "Create src/etl/loader.py using SQLAlchemy 2.x + psycopg v3 COPY ... FROM STDIN into a staging table followed by parameterized INSERT ... ON CONFLICT (dedup_key) DO NOTHING",
+        "Compute input file SHA-256 before processing; if a SUCCESS batch with matching file_sha256 exists and --force is false, record SKIPPED_ALREADY_LOADED and add 0 rows",
+        "Support --force to atomically delete prior rows by batch_id and re-insert inside a single transaction so table row counts match the initial load",
+        "Record every run (including SKIPPED_ALREADY_LOADED and FAILED) in ingestion_batches with total_lines_read, parsed_successfully, malformed_quarantined, duplicates_skipped, rows_loaded, execution_seconds, config_hash, status, started_at, finished_at",
+        "Roll back the entire transaction on any mid-load failure and mark batch status FAILED with error details",
+        "Refresh dim_endpoints (with sensitivity_class), refresh dim_ip_profiles, and upsert config_thresholds after each successful load",
+        "Add integration tests verifying checksum idempotency, 1,000-line overlap deduplication, --force reload parity, and single-transaction rollback",
+        "ruff check passes",
+        "Tests pass",
+        "Typecheck passes"
+      ],
+      "priority": 9,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-010",
+      "title": "Build chunked ETL CLI pipeline, reconciliation checks, and Parquet/CSV export",
+      "description": "As an operator, I want a Typer CLI pipeline that streams chunks, enforces row reconciliation laws, exports star-schema Parquet/CSV files, and emits structured logs with documented exit codes.",
+      "acceptanceCriteria": [
+        "Create src/etl/run_pipeline.py with Typer CLI supporting --input (repeatable), --format, --chunk-size (default 50000), --force, --anonymize-ip, --anonymize-mode, --export, --config, --dry-run, and --log-level",
+        "Stream inputs chunk-by-chunk without loading entire files into memory",
+        "Assert lines_read == parsed_ok + malformed_quarantined and parsed_ok == rows_loaded + duplicates_skipped; on violation, roll back transaction, mark batch FAILED_RECONCILIATION, and exit with code 4",
+        "Abort and roll back with exit code 7 when quarantine ratio exceeds MAX_QUARANTINE_RATE (default 0.05)",
+        "Implement documented exit codes 0-7 and structured JSON-capable logging with batch_id on every record (zero print() calls in library modules)",
+        "When --export is set, write data/processed/ Parquet and CSV star-schema files (fact_requests, fact_firewall_events, dim_ip, dim_endpoint, dim_date, dim_hour, dim_status, ip_threat_scorecard) with explicit dtypes and row counts matching DB",
+        "Create tests/test_reconciliation.py testing conservation assertions, --dry-run, Parquet/CSV export schema, and CLI exit codes 0-7",
+        "ruff check passes",
+        "Tests pass",
+        "Typecheck passes"
+      ],
+      "priority": 10,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-011",
+      "title": "Create core KPI, traffic anomaly, reliability, and heatmap SQL views",
+      "description": "As an SRE and ops manager, I want PostgreSQL analytical views computing executive KPIs, hourly traffic Z-scores, endpoint 5xx reliability, and traffic heatmaps from config_thresholds so metrics are consistent and queryable.",
+      "acceptanceCriteria": [
+        "Create sql/02_analytics_views.sql fixing session timezone to UTC and reading thresholds from config_thresholds without hardcoded literals",
+        "Define vw_kpi_executive_summary (1 row: total_requests, unique_ips, pct_4xx, pct_5xx, overall_error_rate_pct, total_bandwidth_gb, flagged_high_risk_ips, firewall_drop_rate_pct)",
+        "Define vw_hourly_traffic_anomalies (hourly counts, trailing 24-hour rolling mean and stddev excluding current hour, zero-stddev safe Z-score, is_anomaly where z > configured threshold)",
+        "Define vw_endpoint_reliability_health (ranked by 5xx % with minimum-volume filter >= 50 requests, error count, bytes served)",
+        "Define vw_traffic_heatmap_matrix (day-of-week x hour request volume and error rate, 168 cells for >= 7-day corpus)",
+        "Add tests in tests/test_sql_anomalies.py verifying UTC consistency across non-UTC sessions, Pandas parity within 1e-9 tolerance, INC-3 anomaly detection, and INC-4 top 5xx endpoint ranking",
+        "Tests pass",
+        "Typecheck passes"
+      ],
+      "priority": 11,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-012",
+      "title": "Add security threat views, composite IP scorecard, and SQL validation queries",
+      "description": "As a SOC analyst, I want SQL views for brute-force bursts, directory scanners, and a weighted IP threat scorecard plus automated SQL validation checks so malicious IPs are ranked with evidence.",
+      "acceptanceCriteria": [
+        "Extend sql/02_analytics_views.sql with vw_brute_force_suspects using RANGE BETWEEN INTERVAL '5 minutes' PRECEDING AND CURRENT ROW flagging >= 15 401/403 responses with first_seen, last_seen, peak_burst_count, target_endpoints[], total_failures",
+        "Add vw_directory_scanners flagging hourly >= 20 distinct 404 paths with scan_rate_per_min, ua_fingerprint, and sensitive_path_hits while distinguishing Known Bot actors",
+        "Add vw_ip_threat_scorecard computing weighted 0-100 composite score (brute force, 404 scan, volume share, firewall DROPs) and recommended_action in {Block IP Immediately, Apply Rate Limit, Monitor, Normal}",
+        "Create sql/03_validation_queries.sql verifying row-count conservation, NULL/constraint invariants, UTC alignment, and threshold sync with zero violations",
+        "Add tests in tests/test_sql_anomalies.py verifying INC-1/INC-2/INC-5 scorecard >= 60, Known Bot negative control not flagged malicious, threshold YAML updates changing view output without editing SQL, and zero validation violations",
+        "Tests pass",
+        "Typecheck passes"
+      ],
+      "priority": 12,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-013",
+      "title": "Implement ground-truth accuracy evaluation and mitigation reporting CLI",
+      "description": "As a SOC lead, I want automated precision/recall evaluation against ground truth plus weekly summary and CIDR-aggregated mitigation exports so detection accuracy and block lists are generated automatically.",
+      "acceptanceCriteria": [
+        "Add --evaluate <ground_truth_incidents.json> option to src/etl/run_pipeline.py matching SQL detections by IP and overlapping time window and computing per-incident-type precision, recall, F1, and detection latency",
+        "Write reports/evaluation_<run>.json and reports/evaluation_<run>.md; verify overall recall >= 0.95 (5/5 incidents) and precision >= 0.90 on default seed 42",
+        "Add report subcommand to src/etl/run_pipeline.py generating a weekly anomaly summary (Markdown + CSV reconciled to views) and a mitigation CSV of Block IP Immediately and Apply Rate Limit entries",
+        "Support optional /24 CIDR aggregation in mitigation CSV export when >= 3 offending IPs share a /24 subnet",
+        "Add unit and integration tests for evaluation scoring, report reconciliation, and /24 CIDR aggregation",
+        "ruff check passes",
+        "Tests pass",
+        "Typecheck passes"
+      ],
+      "priority": 13,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-014",
+      "title": "Complete fault-injection, performance, memory, and >= 85% coverage test gates",
+      "description": "As an engineer, I want automated fault-injection, throughput, memory ceiling, SQL latency, and coverage tests so all non-functional requirements are strictly enforced.",
+      "acceptanceCriteria": [
+        "Add fault-injection tests in tests/test_reconciliation.py forcing conservation mismatch (exit code 4 + rollback), mid-load DB failure (FAILED batch + zero partial rows), and quarantine rate breach (exit code 7)",
+        "Add benchmark tests verifying >= 50,000 lines/sec parse+transform throughput (with <= 20s end-to-end or >= 25,000 lines/sec fallback) and peak RSS <= 512 MB on 500k-line input",
+        "Add SQL query latency test in tests/test_sql_anomalies.py verifying each analytical view returns in <= 5s on 500k rows",
+        "Run pytest -W error::FutureWarning --cov=src --cov-report=term-missing achieving >= 85% line coverage on src/etl and src/generator",
+        "Run ruff check . and ruff format --check . with zero errors",
+        "Tests pass",
+        "Typecheck passes"
+      ],
+      "priority": 14,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-015",
+      "title": "Build Streamlit read-only data connector, Parquet fallback, and sidebar filters",
+      "description": "As an operator, I want the Streamlit app skeleton with a read-only PostgreSQL connector, automatic Parquet fallback, and global sidebar filters so dashboard views work online or offline.",
+      "acceptanceCriteria": [
+        "Create src/app/dashboard.py using parameterized SELECT queries via bi_reader credentials when PostgreSQL is reachable",
+        "Implement automatic fallback to data/processed/*.parquet star-schema exports when PostgreSQL is unavailable",
+        "Implement sidebar filters for date range, client_type, and risk band (Block IP Immediately, Apply Rate Limit, Monitor, Normal)",
+        "Define shared WCAG-AA color-blind-safe palette (e.g., Okabe-Ito) and severity badge helpers using non-color labels/icons",
+        "Add smoke test launching streamlit or testing data loader/filter functions with both PostgreSQL and Parquet sources",
+        "ruff check passes",
+        "Tests pass",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 15,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-016",
+      "title": "Implement Streamlit Executive Overview page",
+      "description": "As an Ops Manager, I want an Executive Overview dashboard page showing headline KPIs, hourly anomaly spikes, top threat IPs, and traffic patterns so I can assess weekly health at a glance.",
+      "acceptanceCriteria": [
+        "Add Executive Overview KPI strip to src/app/dashboard.py showing Total Requests, Unique IPs, Overall Error Rate %, Flagged High-Risk IPs, Total Bandwidth (GB), and Firewall Drop Rate % matching vw_kpi_executive_summary",
+        "Render dual-axis hourly traffic-vs-error Plotly chart with flagged anomaly markers, Top-10 threat IPs horizontal bar chart, 7x24 traffic heatmap, and HTTP status-category breakdown",
+        "Label all chart axes and units explicitly and respect active sidebar filters",
+        "Add unit/smoke tests verifying Executive Overview chart and KPI parity against vw_kpi_executive_summary",
+        "ruff check passes",
+        "Tests pass",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 16,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-017",
+      "title": "Implement Streamlit Threat Investigation, Endpoint Reliability, and Incident Table",
+      "description": "As a SOC analyst and SRE, I want Threat Investigation and Endpoint Reliability drill-down pages plus a severity-ranked incident table so I can triage flagged IPs and isolate 5xx endpoints quickly.",
+      "acceptanceCriteria": [
+        "Implement Threat Investigation view in src/app/dashboard.py with IP selector/cross-filter displaying per-IP request timeline, targeted endpoints, user-agent breakdown, firewall DROP events, and copyable IP/CIDR mitigation block list",
+        "Implement Endpoint Reliability view ranking endpoints by 5xx % (respecting minimum-volume threshold), hourly 5xx error trend chart, and bandwidth impact",
+        "Implement Actionable Incident Table listing severity (Critical, High, Medium, Low with text/icon non-color badges), entity, window, evidence metric, and recommended mitigation ordered by severity then threat score",
+        "Add dashboard tests verifying filtering, sorting, and non-empty incident/endpoint rendering on seed 42 dataset",
+        "ruff check passes",
+        "Tests pass",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 17,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-018",
+      "title": "Author final README runbook and execute end-to-end smoke verification",
+      "description": "As a hiring reviewer, I want a clear README.md with a 6-command quick-start guide and verified seed-42 findings so I can reproduce the entire analytics platform in under 10 minutes.",
+      "acceptanceCriteria": [
+        "Create README.md containing system architecture summary, <= 6-command quick-start sequence (docker compose up -> generate -> ETL -> SQL validation -> pytest -> streamlit), CLI reference, read-only bi_reader and offline Parquet usage notes, and populated Key Findings summary from seed 42",
+        "Execute full end-to-end smoke sequence from clean DB confirming 0 rows added on repeat ingestion, 5/5 incidents detected, zero SQL validation violations, ruff clean, mypy clean, and full pytest suite green",
+        "Tests pass",
+        "Typecheck passes"
+      ],
+      "priority": 18,
+      "passes": false,
+      "notes": ""
+    }
+  ]
+}
