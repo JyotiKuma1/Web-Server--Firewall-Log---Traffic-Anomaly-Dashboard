@@ -703,6 +703,66 @@ FROM web_stats ws
 CROSS JOIN fw_stats fs
 CROSS JOIN flagged_ips fi;
 
+-- 8. Hourly Status Category & Client-Type Summary (dashboard cross-filtering)
+CREATE OR REPLACE VIEW vw_status_category_summary AS
+SELECT
+    date_trunc('hour', event_time AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS hour_bucket,
+    client_type,
+    status_category,
+    COUNT(*)::bigint AS request_count,
+    COUNT(*) FILTER (WHERE status_code >= 400)::bigint AS error_count,
+    COALESCE(SUM(bytes_sent), 0)::bigint AS total_bytes_sent
+FROM server_logs
+GROUP BY 1, 2, 3
+ORDER BY hour_bucket, client_type, status_category;
+
+-- 9. Hourly Endpoint Reliability Trend (dashboard endpoint drill-down)
+CREATE OR REPLACE VIEW vw_endpoint_hourly_health AS
+SELECT
+    endpoint_path,
+    date_trunc('hour', event_time AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS hour_bucket,
+    COUNT(*)::bigint AS total_requests,
+    COUNT(*) FILTER (WHERE status_code BETWEEN 500 AND 599)::bigint AS error_5xx_count,
+    CASE
+        WHEN COUNT(*) = 0 THEN 0.0
+        ELSE 100.0 * COUNT(*) FILTER (WHERE status_code BETWEEN 500 AND 599)::double precision
+            / COUNT(*)::double precision
+    END AS pct_5xx,
+    COALESCE(SUM(bytes_sent), 0)::bigint AS total_bytes_served
+FROM server_logs
+GROUP BY 1, 2
+ORDER BY hour_bucket, endpoint_path;
+
+-- 10. Per-IP Activity Timeline (query with WHERE ip_address = :ip for index pushdown)
+CREATE OR REPLACE VIEW vw_ip_activity_timeline AS
+SELECT
+    ip_address,
+    date_trunc('hour', event_time AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS hour_bucket,
+    endpoint_path,
+    client_type,
+    user_agent,
+    status_code,
+    COUNT(*)::bigint AS request_count,
+    COUNT(*) FILTER (WHERE status_code >= 400)::bigint AS error_count,
+    COALESCE(SUM(bytes_sent), 0)::bigint AS total_bytes_sent
+FROM server_logs
+GROUP BY 1, 2, 3, 4, 5, 6;
+
+-- 11. Firewall Denied / Dropped Events (query with WHERE src_ip = :ip for index pushdown)
+CREATE OR REPLACE VIEW vw_firewall_drop_events AS
+SELECT
+    hour_bucket,
+    event_time,
+    src_ip,
+    dst_ip,
+    dst_port,
+    protocol,
+    action,
+    rule_id,
+    bytes_transferred
+FROM firewall_logs
+WHERE action IN ('DROP', 'DENY');
+
 GRANT SELECT ON
     vw_hourly_traffic_anomalies,
     vw_endpoint_reliability_health,
@@ -710,5 +770,9 @@ GRANT SELECT ON
     vw_brute_force_suspects,
     vw_directory_scanners,
     vw_ip_threat_scorecard,
-    vw_kpi_executive_summary
+    vw_kpi_executive_summary,
+    vw_status_category_summary,
+    vw_endpoint_hourly_health,
+    vw_ip_activity_timeline,
+    vw_firewall_drop_events
 TO bi_reader;
