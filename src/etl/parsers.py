@@ -66,7 +66,7 @@ _CLF_TS_REGEX: re.Pattern[str] = re.compile(
     r"(?P<sign>[+-])(?P<tz_hour>\d{2})(?P<tz_min>\d{2})$"
 )
 
-_IPV4_RE: re.Pattern[str] = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+_IP_TOKEN_RE: re.Pattern[str] = re.compile(r'[^\s,"\'\[\]]+')
 
 
 class QuarantineReason(StrEnum):
@@ -121,9 +121,11 @@ class QuarantineWriter:
 
         def _replace(match: re.Match[str]) -> str:
             token = match.group(0)
-            return redactor(token) if is_valid_ip(token) else token
+            if ("." in token or ":" in token) and is_valid_ip(token):
+                return redactor(token)
+            return token
 
-        return _IPV4_RE.sub(_replace, raw_line)
+        return _IP_TOKEN_RE.sub(_replace, raw_line)
 
     def write(self, entry: QuarantineEntry) -> None:
         """Write one quarantine entry to JSONL, creating the file lazily."""

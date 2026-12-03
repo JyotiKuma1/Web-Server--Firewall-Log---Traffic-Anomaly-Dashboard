@@ -62,3 +62,11 @@ Started: 2026-12-03
 - **Learnings for future iterations:**
   - Evaluating suspicious scanner tokens before known bots prevents spoofed UAs like `Nikto` + `Googlebot` from misclassifying as benign crawlers.
 ---
+
+## 2026-12-03 - US-008
+- Implemented `src/etl/transformers.py` (`transform_web_chunk`, `transform_firewall_chunk`, `normalize_endpoint`, `make_ip_anonymizer`, `compute_ordinal_dedup_keys`) using Pandas 3.x CoW-safe `.assign()`/`.loc`, explicit dtypes, and `h`/`min` offsets.
+- Enhanced `QuarantineWriter._scrub_line` in `src/etl/parsers.py` to redact both IPv4 and IPv6 tokens when `ip_redactor` is supplied.
+- Added `tests/test_transformers.py` (55-row golden test, ordinal dedup across chunks, HMAC/truncate anonymization + quarantine redaction); verified `ruff`, `mypy`, and 56/56 unit tests with `-W error`.
+- **Learnings for future iterations:**
+  - In Pandas 3.1.2, `Series.dt.dayofweek` emits `Pandas4Warning`; always use `Series.dt.day_of_week`.
+---
