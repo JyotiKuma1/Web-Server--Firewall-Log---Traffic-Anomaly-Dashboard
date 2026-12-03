@@ -22,3 +22,12 @@ Started: 2026-12-03
   - `src/config.py` strictly rejects unknown/missing YAML keys and weight sums outside `1.0 +/- 1e-6`, exposing `Settings.config_hash` (64-char SHA-256).
   - Docker Desktop daemon is currently stopped (`open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified`); live PostgreSQL container execution (`US-003`) will need Docker Desktop started.
 ---
+
+## 2026-12-03 - US-003
+- Created `sql/01_schema.sql` with `loader`/`bi_reader` roles, 6 tables (`ingestion_batches`, `server_logs`, `firewall_logs`, `dim_endpoints`, `dim_ip_profiles`, `config_thresholds`), `TIMESTAMPTZ`, `CHECK` constraints, BRIN/B-tree/composite/unique indexes, default threshold row seed, and least-privilege grants.
+- Created `tests/test_schema.py` (`@pytest.mark.db`) and started `postgres:17-alpine` via Docker Compose on `localhost:5433`.
+- Verified `ruff check`, `ruff format --check`, `mypy`, `pytest -m "not db"` (7 passed), and `pytest -m db` (3 passed).
+- **Learnings for future iterations:**
+  - Local `postgresql-x64-19` occupies port `5432`; `.env` uses `POSTGRES_PORT=5433` for the Docker `postgres:17-alpine` container (`weblog-analytics-postgres`).
+  - Windows Standard Sandbox blocks TCP loopback connections (`10013` permission denied), so unit tests run sandboxed via `pytest -m "not db"` and `@pytest.mark.db` tests run via `pytest -m db` with `BypassSandbox: true`.
+---

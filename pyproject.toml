@@ -73,3 +73,4 @@ files = ["src", "tests"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["db: tests requiring a live PostgreSQL 17 instance"]

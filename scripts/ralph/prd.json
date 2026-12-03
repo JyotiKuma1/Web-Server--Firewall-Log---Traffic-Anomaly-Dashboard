@@ -55,8 +55,8 @@
         "Typecheck passes"
       ],
       "priority": 3,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Verified idempotent execution of sql/01_schema.sql twice on postgres:17-alpine (port 5433), CHECK constraints, indexes, and bi_reader permissions (3 DB tests + 7 unit tests pass)."
     },
     {
       "id": "US-004",
