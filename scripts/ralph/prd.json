@@ -165,8 +165,8 @@
         "Typecheck passes"
       ],
       "priority": 9,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Verified transactional psycopg COPY via AS SELECT WITH NO DATA staging, SHA-256 SKIPPED_ALREADY_LOADED, 1000-line overlap dedup, --force reload parity, dimension/config refresh, mid-load rollback + FAILED audit row, ruff, mypy, 56 unit + 5 DB tests."
     },
     {
       "id": "US-010",

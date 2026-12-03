@@ -70,3 +70,11 @@ Started: 2026-12-03
 - **Learnings for future iterations:**
   - In Pandas 3.1.2, `Series.dt.dayofweek` emits `Pandas4Warning`; always use `Series.dt.day_of_week`.
 ---
+
+## 2026-12-03 - US-009
+- Implemented `src/etl/loader.py` (`load_chunks_transactionally`, `upsert_config_thresholds`, `refresh_dimensions`, `compute_file_sha256`, `build_engine`) using SQLAlchemy 2.x + `psycopg` v3 `COPY ... FROM STDIN` into temp staging + `ON CONFLICT (dedup_key) DO NOTHING`.
+- Added `tests/test_loader.py` (`@pytest.mark.db`) verifying file SHA-256 idempotency, 1,000-line overlap deduplication, `--force` reload parity, `dim_endpoints`/`dim_ip_profiles`/`config_thresholds` refresh, and mid-load rollback with persisted `FAILED` audit row.
+- Verified `ruff`, `mypy`, 56/56 unit tests, and 5/5 DB tests (`-W error`).
+- **Learnings for future iterations:**
+  - `CREATE TEMP TABLE ... (LIKE target EXCLUDING CONSTRAINTS)` retains `NOT NULL` on `id` (`BIGSERIAL`); use `CREATE TEMP TABLE ... ON COMMIT DROP AS SELECT <columns> FROM target WITH NO DATA` so `id` is omitted cleanly during `COPY`.
+---
