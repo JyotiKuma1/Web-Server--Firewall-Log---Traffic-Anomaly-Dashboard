@@ -8,8 +8,11 @@ from pathlib import Path
 
 import pytest
 from src.etl.parsers import (
+    FormatDetectionError,
     QuarantineReason,
     QuarantineWriter,
+    classify_user_agent,
+    detect_format,
     parse_clf_line,
     parse_clf_timestamp,
     parse_firewall_lines,
@@ -234,3 +237,162 @@ def test_firewall_parser_validates_and_quarantines(tmp_path: Path) -> None:
         QuarantineReason.BAD_IP.value,
         QuarantineReason.BAD_BYTES.value,
     ]
+
+
+def test_user_agent_rule_ordering() -> None:
+    assert classify_user_agent("") == "Script/CLI"
+    assert classify_user_agent("-") == "Script/CLI"
+    # Scanner masquerading with Mozilla/5.0 or Googlebot token must classify as Suspicious Scanner
+    assert classify_user_agent("Mozilla/5.00 (Nikto/2.5.0) Googlebot-spoof") == "Suspicious Scanner"
+    assert classify_user_agent("Mozilla/5.0 (compatible; Googlebot/2.1)") == "Known Bot"
+    assert classify_user_agent("curl/8.7.1") == "Script/CLI"
+    assert (
+        classify_user_agent(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0 Safari/537.36"
+        )
+        == "Browser"
+    )
+
+
+def test_user_agent_100_labeled_fixture_accuracy() -> None:
+    labeled: list[tuple[str, str]] = []
+    # 25 Suspicious Scanners
+    scanner_tools = [
+        "sqlmap/1.8.10",
+        "Mozilla/5.0 (Nikto/2.5.0)",
+        "masscan/1.3",
+        "Mozilla/5.0 Nmap Scripting Engine",
+        "DirBuster-1.0-RC1",
+        "gobuster/3.6",
+        "ffuf/2.1.0",
+        "WPScan v3.8.25",
+        "Nuclei - Open-source project",
+        "Nessus SOAP v1.0",
+        "Acunetix Web Vulnerability Scanner",
+        "BurpSuite Scanner",
+        "zgrab/0.x",
+        "THC-Hydra",
+        "Medusa v2.2",
+        "wfuzz/3.1",
+        "feroxbuster/2.10.0",
+        "Arachni/v1.6",
+        "OpenVAS/22.4",
+        "Havij 1.17",
+        "Metasploit HTTP Client",
+        "WhatWeb/0.5.5",
+        "skipfish/2.10b",
+        "w3af.org",
+        "Mozilla/5.0 sqlmap/1.7",
+    ]
+    labeled.extend((ua, "Suspicious Scanner") for ua in scanner_tools)
+
+    # 25 Known Bots
+    bots = [
+        "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+        "Googlebot-Image/1.0",
+        "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)",
+        "DuckDuckBot/1.1; (+http://duckduckgo.com/duckduckbot.html)",
+        "Baiduspider+(+http://www.baidu.com/search/spider.htm)",
+        "Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)",
+        "Mozilla/5.0 (compatible; Yahoo! Slurp; http://help.yahoo.com/help/us/ysearch/slurp)",
+        "Mozilla/5.0 (compatible; Applebot/0.1; +http://www.apple.com/go/applebot)",
+        "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+        "Twitterbot/1.0",
+        "LinkedInBot/1.0 (compatible; Mozilla/5.0)",
+        "Mozilla/5.0 (compatible; UptimeRobot/2.0; http://www.uptimerobot.com/)",
+        "Pingdom.com_bot_version_1.4_(http://www.pingdom.com/)",
+        "StatusCake_Pagespeed_Indy",
+        "Datadog/Synthetics",
+        "Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)",
+        "Mozilla/5.0 (compatible; SemrushBot/7~bl; +http://www.semrush.com/bot.html)",
+        "Mozilla/5.0 (compatible; PetalBot;+https://webmaster.petalsearch.com/site/petalbot)",
+        "Mozilla/5.0 (Linux; Android 5.0) Bytespider",
+        "Mozilla/5.0 (compatible; MJ12bot/v1.4.8; http://mj12bot.com/)",
+        "Mozilla/5.0 (compatible; DotBot/1.2; +https://opensiteexplorer.org/dotbot)",
+        "Mozilla/5.0 AppleWebKit/537.36 (compatible; GPTBot/1.2)",
+        "ClaudeBot/1.0 (+claudebot@anthropic.com)",
+        "Mozilla/5.0 (compatible; Amazonbot/0.1)",
+        "AdsBot-Google (+http://www.google.com/adsbot.html)",
+    ]
+    labeled.extend((ua, "Known Bot") for ua in bots)
+
+    # 25 Script/CLI
+    scripts = [
+        "",
+        "-",
+        "   ",
+        "curl/8.7.1",
+        "curl/7.88.1",
+        "Wget/1.21.4",
+        "python-requests/2.32.3",
+        "Python-urllib/3.12",
+        "aiohttp/3.10.0",
+        "python-httpx/0.27.2",
+        "Go-http-client/2.0",
+        "HTTPie/3.2.2",
+        "axios/1.7.7",
+        "node-fetch/3.3.2",
+        "undici",
+        "okhttp/4.12.0",
+        "Java/21.0.2",
+        "libwww-perl/6.77",
+        "Ruby/3.3.0",
+        "Mozilla/5.0 WindowsPowerShell/5.1.22621",
+        "PostmanRuntime/7.42.0",
+        "insomnia/9.3.3",
+        "GuzzleHttp/7",
+        "Faraday v2.9.0",
+        "Scrapy/2.11.2 (+https://scrapy.org)",
+    ]
+    labeled.extend((ua, "Script/CLI") for ua in scripts)
+
+    # 25 Browsers
+    browsers = [
+        f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/{120 + i}.0.0.0 Safari/537.36"
+        for i in range(15)
+    ] + [
+        f"Mozilla/5.0 (X11; Linux x86_64; rv:{120 + i}.0) Gecko/20100101 Firefox/{120 + i}.0"
+        for i in range(10)
+    ]
+    labeled.extend((ua, "Browser") for ua in browsers)
+
+    assert len(labeled) == 100
+    correct = sum(1 for ua, expected in labeled if classify_user_agent(ua) == expected)
+    assert correct / len(labeled) >= 0.95
+
+
+def test_detect_format_web_firewall_and_errors(tmp_path: Path) -> None:
+    web_file = tmp_path / "web.log"
+    web_file.write_text(
+        '192.0.2.1 - - [01/Oct/2026:12:00:00 +0000] "GET / HTTP/1.1" 200 100 "-" "Mozilla/5.0"\n',
+        encoding="utf-8",
+    )
+    assert detect_format(web_file, "auto") == "web"
+    assert detect_format(web_file, "firewall") == "firewall"
+
+    fw_file = tmp_path / "fw.csv"
+    fw_file.write_text(
+        "event_time,src_ip,dst_ip,dst_port,protocol,action,rule_id,bytes_transferred\n"
+        "2026-10-01T12:00:00Z,198.51.100.1,10.0.0.1,443,TCP,ALLOW,R1,512\n",
+        encoding="utf-8",
+    )
+    assert detect_format(fw_file, "auto") == "firewall"
+
+    mixed_file = tmp_path / "mixed.log"
+    mixed_file.write_text(
+        '192.0.2.1 - - [01/Oct/2026:12:00:00 +0000] "GET / HTTP/1.1" 200 100 "-" "UA"\n'
+        "2026-10-01T12:00:00Z,198.51.100.1,10.0.0.1,443,TCP,ALLOW,R1,512\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(FormatDetectionError, match="mixed"):
+        detect_format(mixed_file, "auto")
+
+    empty_file = tmp_path / "empty.log"
+    empty_file.write_text("\n\n", encoding="utf-8")
+    with pytest.raises(FormatDetectionError, match="no non-empty lines"):
+        detect_format(empty_file, "auto")
+
+    garbage_file = tmp_path / "garbage.log"
+    garbage_file.write_text("not a valid web or firewall line\n", encoding="utf-8")
+    with pytest.raises(FormatDetectionError, match="Unable to detect"):
+        detect_format(garbage_file, "auto")

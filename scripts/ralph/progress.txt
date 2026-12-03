@@ -55,3 +55,10 @@ Started: 2026-12-03
   - Use `import pandera.pandas as pa` and `pd.DatetimeTZDtype(tz="UTC")` with `Pandera 0.36.0` + `Pandas 3.1.2` for zero `FutureWarning`s.
   - `@lru_cache` on `is_valid_ip` and `_cached_tz` plus regex timestamp parsing avoids expensive per-line `strptime` and `ipaddress` calls.
 ---
+
+## 2026-12-03 - US-007
+- Added ordered `classify_user_agent()` (scanner -> known bot -> script/CLI -> browser) and `detect_format()` (`--format {web,firewall,auto}`, 100-line sample, `FormatDetectionError` on mixed/unrecognized input) to `src/etl/parsers.py`.
+- Extended `tests/test_parsers.py` with rule-ordering checks, 100-UA accuracy fixture, and format detection tests; verified `ruff`, `mypy`, and 50/50 unit tests (`pytest -m "not db" -W error::FutureWarning`).
+- **Learnings for future iterations:**
+  - Evaluating suspicious scanner tokens before known bots prevents spoofed UAs like `Nikto` + `Googlebot` from misclassifying as benign crawlers.
+---

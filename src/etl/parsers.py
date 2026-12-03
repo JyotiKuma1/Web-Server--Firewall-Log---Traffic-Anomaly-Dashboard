@@ -621,3 +621,173 @@ def parse_firewall_lines(
     )
     quarantined += len(parsed_rows) - len(validated)
     return validated, lines_read, quarantined
+
+
+class FormatDetectionError(Exception):
+    """Raised when input format cannot be determined or is ambiguous/mixed."""
+
+
+_SCANNER_PATTERNS: tuple[str, ...] = (
+    "sqlmap",
+    "nikto",
+    "masscan",
+    "nmap",
+    "dirbuster",
+    "gobuster",
+    "ffuf",
+    "wpscan",
+    "nuclei",
+    "nessus",
+    "acunetix",
+    "burp",
+    "zgrab",
+    "hydra",
+    "medusa",
+    "wfuzz",
+    "feroxbuster",
+    "arachni",
+    "openvas",
+    "havij",
+    "metasploit",
+    "whatweb",
+    "skipfish",
+    "w3af",
+)
+
+_KNOWN_BOT_PATTERNS: tuple[str, ...] = (
+    "googlebot",
+    "bingbot",
+    "duckduckbot",
+    "baiduspider",
+    "yandexbot",
+    "slurp",
+    "applebot",
+    "facebookexternalhit",
+    "twitterbot",
+    "linkedinbot",
+    "uptimerobot",
+    "pingdom",
+    "statuscake",
+    "datadog",
+    "ahrefsbot",
+    "semrushbot",
+    "petalbot",
+    "bytespider",
+    "mj12bot",
+    "dotbot",
+    "gptbot",
+    "claudebot",
+    "amazonbot",
+    "adsbot-google",
+)
+
+_SCRIPT_CLI_PATTERNS: tuple[str, ...] = (
+    "curl",
+    "wget",
+    "python-requests",
+    "python-urllib",
+    "urllib",
+    "aiohttp",
+    "httpx",
+    "go-http-client",
+    "httpie",
+    "axios",
+    "node-fetch",
+    "undici",
+    "okhttp",
+    "java/",
+    "libwww-perl",
+    "ruby",
+    "powershell",
+    "invoke-webrequest",
+    "postmanruntime",
+    "insomnia",
+    "rest-client",
+    "guzzlehttp",
+    "faraday",
+    "scrapy",
+    "perl",
+)
+
+
+@lru_cache(maxsize=16384)
+def classify_user_agent(user_agent: str) -> str:
+    """Classify a user-agent string using deterministic ordered rules."""
+    cleaned = user_agent.strip()
+    if not cleaned or cleaned == "-":
+        return "Script/CLI"
+    lowered = cleaned.lower()
+    if any(token in lowered for token in _SCANNER_PATTERNS):
+        return "Suspicious Scanner"
+    if any(token in lowered for token in _KNOWN_BOT_PATTERNS):
+        return "Known Bot"
+    if any(token in lowered for token in _SCRIPT_CLI_PATTERNS):
+        return "Script/CLI"
+    return "Browser"
+
+
+def detect_format(
+    source: Path | Iterable[str],
+    requested: str = "auto",
+    *,
+    sample_size: int = 100,
+) -> str:
+    """Resolve input log format ('web' or 'firewall') from explicit flag or 100-line sample."""
+    fmt = requested.strip().lower()
+    if fmt in ("web", "firewall"):
+        return fmt
+    if fmt != "auto":
+        raise FormatDetectionError(
+            f"Invalid format {requested!r}; expected 'web', 'firewall', or 'auto'."
+        )
+
+    samples: list[str] = []
+    if isinstance(source, Path):
+        if not source.is_file():
+            raise FormatDetectionError(f"Input file does not exist: {source}")
+        with source.open("r", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if line.strip():
+                    samples.append(line)
+                    if len(samples) >= sample_size:
+                        break
+    else:
+        for line in source:
+            if line.strip():
+                samples.append(line)
+                if len(samples) >= sample_size:
+                    break
+
+    if not samples:
+        raise FormatDetectionError("Input contains no non-empty lines to auto-detect format.")
+
+    web_hits = 0
+    fw_hits = 0
+    for idx, line in enumerate(samples, start=1):
+        if idx == 1:
+            try:
+                cols = tuple(c.strip() for c in next(csv.reader([line.strip()])))
+                if cols == FIREWALL_COLUMNS:
+                    fw_hits += 1
+                    continue
+            except csv.Error:
+                pass
+        web_rec, _ = parse_clf_line(line, idx)
+        if web_rec is not None:
+            web_hits += 1
+            continue
+        fw_rec, _ = parse_firewall_line(line, idx)
+        if fw_rec is not None:
+            fw_hits += 1
+
+    if web_hits > 0 and fw_hits > 0:
+        raise FormatDetectionError(
+            f"Ambiguous mixed input detected ({web_hits} web lines, {fw_hits} firewall lines)."
+        )
+    if web_hits > 0:
+        return "web"
+    if fw_hits > 0:
+        return "firewall"
+    raise FormatDetectionError(
+        "Unable to detect format: no sampled lines matched CLF web or firewall CSV format."
+    )

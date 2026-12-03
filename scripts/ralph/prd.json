@@ -127,8 +127,8 @@
         "Typecheck passes"
       ],
       "priority": 7,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Verified ordered UA classification (100-UA fixture >= 95% accuracy), format auto-detection (web/firewall/mixed/empty), ruff, mypy, and 50 passing unit tests."
     },
     {
       "id": "US-008",
