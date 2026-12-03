@@ -220,8 +220,8 @@
         "Typecheck passes"
       ],
       "priority": 12,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Extended sql/02_analytics_views.sql with vw_brute_force_suspects, vw_directory_scanners, and vw_ip_threat_scorecard (feeding flagged_high_risk_ips into vw_kpi_executive_summary), plus bi_reader GRANT SELECT on all 7 views. Created 10-check sql/03_validation_queries.sql returning 0 violations. Verified INC-1/INC-2/INC-5 scores, Known Bot & heavy benign negative controls, dynamic threshold YAML reload without SQL edits, 59 unit tests, 13 DB tests (-W error), ruff, and mypy."
     },
     {
       "id": "US-013",

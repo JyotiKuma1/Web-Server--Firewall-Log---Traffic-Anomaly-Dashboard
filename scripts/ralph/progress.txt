@@ -101,3 +101,14 @@ Started: 2026-12-03
   - Avoid bare `%` characters inside SQL files executed through SQLAlchemy `exec_driver_sql` with `psycopg` unless parameters are omitted, because psycopg parses `%` as placeholder syntax; also dispose SQLAlchemy engines in `try...finally` blocks in fixtures so failed setups never leave unclosed connection warnings under `-W error`.
   - `INC-4` is a 2-hour outage (~107 errors) over a 10-day baseline, so exposing both overall `pct_5xx` and sliding 2-hour `peak_2h_5xx_pct` accurately surfaces `INC-4` as `Critical` (>15%) while preserving 10-day KPI math.
 ---
+
+## 2026-12-03 - US-012
+- What was implemented:
+  - Extended `sql/02_analytics_views.sql` with `vw_brute_force_suspects`, `vw_directory_scanners`, and `vw_ip_threat_scorecard` (wired `flagged_high_risk_ips` in `vw_kpi_executive_summary` to `vw_ip_threat_scorecard`) and granted `SELECT` to `bi_reader` on all 7 views.
+  - Created `sql/03_validation_queries.sql` implementing 10 single-query invariant checks (batch row conservation, table count parity, NOT NULL/range constraints, UTC `hour_bucket` alignment, `config_thresholds` singleton + weight sum + `config_hash` sync, scorecard bounds, 168-cell heatmap parity, and `bi_reader` least-privilege checks).
+  - Added US-012 integration tests in `tests/test_sql_anomalies.py` covering `INC-1`/`INC-2`/`INC-5` threat scores (`>= 60` / `>= 80`), synthetic high-404 `Googlebot` + heavy benign `Browser` negative controls, live `thresholds.yaml` threshold updates without SQL edits, and zero violations from `sql/03_validation_queries.sql`.
+- Files changed: `sql/02_analytics_views.sql`, `sql/03_validation_queries.sql`, `tests/test_sql_anomalies.py`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`.
+- Learnings for future iterations:
+  - Combining continuous weighted feature terms with confirmed-detector floor escalations keeps every score in `[0, 100]` while ensuring focused single-vector attacks (`INC-1` brute force, `INC-2` directory probe) clear `Apply Rate Limit` (`>= 60`) / `Block IP Immediately` (`>= 80`) and drop cleanly back to `Normal` if `config_thresholds` is tightened.
+  - Filtering `Known Bot` actors in `vw_directory_scanners` (`is_known_bot = TRUE`) and excluding them from malicious scan escalation ensures crawlers generating `>= 20` non-sensitive `404`s stay `Normal`.
+---
