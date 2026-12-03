@@ -31,3 +31,10 @@ Started: 2026-12-03
   - Local `postgresql-x64-19` occupies port `5432`; `.env` uses `POSTGRES_PORT=5433` for the Docker `postgres:17-alpine` container (`weblog-analytics-postgres`).
   - Windows Standard Sandbox blocks TCP loopback connections (`10013` permission denied), so unit tests run sandboxed via `pytest -m "not db"` and `@pytest.mark.db` tests run via `pytest -m db` with `BypassSandbox: true`.
 ---
+
+## 2026-12-03 - US-004
+- Implemented `src/generator/generate_logs.py` (`generate_baseline_logs`, Typer CLI `app`) producing deterministic Apache/Nginx CLF (`access.log`) and firewall CSV (`firewall.csv`) with Poisson diurnal/weekday shaping, benign heavy users, `Googlebot`/`bingbot` crawlers, and configurable malformed lines.
+- Added `tests/test_generator.py`; verified `ruff check`, `ruff format --check`, `mypy`, and 11/11 unit tests (`pytest -m "not db"`).
+- **Learnings for future iterations:**
+  - Sampling pre-built Faker IP pools with NumPy keeps 10k-line generation fast; always keep default `--start-date` fixed (`2026-10-01`) so identical flags yield byte-identical SHA-256 across calendar days.
+---

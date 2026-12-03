@@ -74,8 +74,8 @@
         "Typecheck passes"
       ],
       "priority": 4,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Verified deterministic SHA-256 baseline generation, diurnal ratio >= 3x, firewall ALLOW/DENY/DROP domain, CLI bounds, ruff, mypy, and 11 pytest unit tests."
     },
     {
       "id": "US-005",
