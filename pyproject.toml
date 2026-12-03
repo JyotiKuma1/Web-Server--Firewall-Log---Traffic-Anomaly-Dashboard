@@ -1,0 +1,75 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "web-log-anomaly-analytics"
+version = "0.1.0"
+description = "Governed PostgreSQL analytical warehouse, chunked Python/Pandas ETL, statistical SQL anomaly detection, and Streamlit dashboard for web server and firewall logs."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    # Core
+    "pandas>=3.0",
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "pyarrow>=18.0",
+    # Validation
+    "pandera>=0.22",
+    "jsonschema>=4.23",
+    # Database
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    # Config
+    "python-dotenv>=1.0",
+    "pyyaml>=6.0",
+    # Generator
+    "faker>=30.0",
+    # CLI
+    "typer>=0.12",
+    # App
+    "streamlit>=1.40",
+    "plotly>=5.24",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "types-PyYAML>=6.0",
+    "psutil>=6.0",
+]
+
+[project.scripts]
+log-pipeline = "src.etl.run_pipeline:app"
+log-generator = "src.generator.generate_logs:app"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+include = ["src/**/*.py", "tests/**/*.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "T20"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["T20"]
+
+[tool.mypy]
+python_version = "3.12"
+disallow_untyped_defs = true
+warn_return_any = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

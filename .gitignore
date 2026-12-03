@@ -1,0 +1,39 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Secrets
+.env
+
+# Runtime & generated artifacts (keep directory markers)
+data/raw/*
+data/processed/*
+data/quarantine/*
+reports/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/quarantine/.gitkeep
+!reports/.gitkeep
+
+# Local assistant/tool runtime state
+.gravitas/
+
+# Temp / OS / IDE
+*.tmp
+*.bak
+~$*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

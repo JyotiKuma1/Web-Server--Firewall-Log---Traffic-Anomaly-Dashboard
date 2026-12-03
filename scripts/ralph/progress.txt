@@ -1,0 +1,16 @@
+# Ralph Progress Log
+Started: 2026-12-03
+---
+
+## Codebase Patterns
+- Windows environment uses `pathlib.Path` and `.venv\Scripts\python.exe` (keep all library code cross-platform with zero OS-specific shell calls).
+- Pandas 3.x Copy-on-Write rules: no chained assignment, use `.loc` / `.assign()`, explicit dtypes (`string`, `category`, `datetime64[ns, UTC]`), and `h` / `min` offset aliases.
+- Keep `.gravitas/` and local `.env` / `data/*` (except `.gitkeep`) untracked in `.gitignore`.
+
+## 2026-12-03 - US-001
+- Scaffolded canonical directory layout (`config/`, `data/raw/`, `data/processed/`, `data/quarantine/`, `docs/`, `sql/`, `src/generator/`, `src/etl/`, `src/app/`, `tests/`, `dashboard/assets/`, `reports/`), `.gitkeep` markers, `.gitignore`, `.env.example`, `pyproject.toml`, package `__init__.py` files, and normalized `PROJECT.md` + `docs/01_SRS.md`.
+- Installed Python 3.12.10, created `.venv`, and installed runtime/dev packages (`pandas 3.1.2`, `pandera 0.36.0`, `sqlalchemy 2.1.9`, `psycopg 3.3.9`, `typer`, `streamlit`, `plotly`, `ruff`, `mypy`, `pytest`).
+- **Learnings for future iterations:**
+  - `ruff format` scans Python codeblocks in Markdown unless `include = ["src/**/*.py", "tests/**/*.py"]` is configured under `[tool.ruff]`.
+  - Keep `.venv` and `.gravitas/` ignored in `.gitignore`.
+---
