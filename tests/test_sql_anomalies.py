@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 import json
+import time
+import uuid
+from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import pytest
 import yaml
 from sqlalchemy import text
 from src.config import Settings, load_settings
-from src.etl.loader import build_engine, upsert_config_thresholds
+from src.etl.loader import build_engine, load_chunks_transactionally, upsert_config_thresholds
+from src.etl.parsers import parse_web_lines
 from src.etl.run_pipeline import run_pipeline
+from src.etl.transformers import transform_web_chunk
 from src.generator.generate_logs import generate_logs
 
 pytestmark = pytest.mark.db
@@ -340,3 +346,85 @@ def test_validation_queries_zero_violations(
 
     assert len(df) == 10
     assert (df["violation_count"] == 0).all(), df.loc[df["violation_count"] > 0].to_dict("records")
+
+
+def test_all_views_meet_5s_latency_budget_on_500k_rows(
+    seeded_warehouse: tuple[Settings, Path], tmp_path: Path
+) -> None:
+    settings, _ = seeded_warehouse
+    engine_rw = build_engine(settings, read_only=False)
+    engine_ro = build_engine(settings, read_only=True)
+
+    # Top up server_logs to >= 500,000 rows via fast 50k COPY chunks and remove batch in finally
+    with engine_rw.connect() as conn:
+        existing_rows = int(conn.execute(text("SELECT COUNT(*) FROM server_logs")).scalar_one())
+    rows_needed = max(0, 500_000 - existing_rows)
+
+    base_lines = [
+        (
+            i + 1,
+            f"198.51.100.{i % 200 + 1} - - [03/Oct/2026:{i % 24:02d}:{i % 60:02d}:{i % 59:02d} "
+            f'+0000] "GET /api/v1/products HTTP/1.1" 200 1024 '
+            '"https://example.com/" "Mozilla/5.0"\n',
+        )
+        for i in range(50_000)
+    ]
+    parsed_base, _, _ = parse_web_lines(base_lines)
+
+    synth_batch_id = f"bench500k-{uuid.uuid4()}"
+
+    def _chunk_iter() -> Any:
+        remaining = rows_needed
+        chunk_idx = 0
+        while remaining > 0:
+            take = min(50_000, remaining)
+            sub_df = parsed_base.iloc[:take].copy()
+            # Shift timestamp per chunk so dedup_keys stay unique across chunks
+            sub_df["event_time"] = sub_df["event_time"] + pd.to_timedelta(chunk_idx + 10, unit="D")
+            occ: Counter[bytes] = Counter()
+            transformed = transform_web_chunk(sub_df, occurrence_counts=occ)
+            yield transformed, take, 0
+            remaining -= take
+            chunk_idx += 1
+
+    try:
+        if rows_needed > 0:
+            dummy_src = tmp_path / "bench_500k.log"
+            dummy_src.write_text("", encoding="utf-8")
+            load_chunks_transactionally(
+                engine=engine_rw,
+                settings=settings,
+                source_type="web",
+                source_file=dummy_src,
+                file_sha256="b" * 64,
+                chunks=_chunk_iter(),
+                batch_id=synth_batch_id,
+                force=True,
+            )
+            with engine_rw.connect().execution_options(isolation_level="AUTOCOMMIT") as aconn:
+                aconn.execute(text("ANALYZE server_logs"))
+
+        views = (
+            "vw_kpi_executive_summary",
+            "vw_hourly_traffic_anomalies",
+            "vw_endpoint_reliability_health",
+            "vw_traffic_heatmap_matrix",
+            "vw_brute_force_suspects",
+            "vw_directory_scanners",
+            "vw_ip_threat_scorecard",
+        )
+        with engine_ro.connect() as conn:
+            for view_name in views:
+                t0 = time.perf_counter()
+                rows = conn.execute(text(f"SELECT * FROM {view_name}")).fetchall()
+                elapsed = time.perf_counter() - t0
+                assert rows is not None
+                assert elapsed <= 5.0, f"{view_name} took {elapsed:.2f}s (> 5.0s)"
+    finally:
+        with engine_rw.begin() as conn:
+            conn.execute(
+                text("DELETE FROM ingestion_batches WHERE batch_id = :bid"),
+                {"bid": synth_batch_id},
+            )
+        engine_ro.dispose()
+        engine_rw.dispose()

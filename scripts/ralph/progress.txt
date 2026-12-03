@@ -124,3 +124,15 @@ Started: 2026-12-03
   - Always guard against Day-1 cold-start warm-up (< 24h prior samples) in `vw_hourly_traffic_anomalies`, and compute UTC week boundaries using `hb.dt.normalize() - pd.to_timedelta(hb.dt.day_of_week, unit="D")` rather than `.dt.to_period()` to avoid Pandas timezone-drop warnings under `-W error`.
   - Benchmarked all 7 `vw_*` views via `bi_reader` on 300k web + 60k firewall rows: every view runs in `0.003s` to `0.412s` (`<= 5s`).
 ---
+
+## 2026-12-03 - US-014
+- What was implemented:
+  - Added fault-injection DB tests in `tests/test_reconciliation.py`: `test_quarantine_rate_breach_db_rollback_exit_7` and `test_mid_load_db_failure_rolls_back_with_failed_audit_row` verifying zero partial rows in `server_logs` and `FAILED` batch recording on failure, plus `test_cli_validation_error_branches`.
+  - Added `test_500k_line_throughput_and_memory_ceiling` in `tests/test_reconciliation.py` verifying 500,000-line parse+transform peak RSS `<= 512 MB` (`~190 MB` standalone) and throughput `>= 50k` lines/s (`~61.8k` lines/s standalone; `<= 20s` / `>= 25k`/s gate).
+  - Added `test_all_views_meet_5s_latency_budget_on_500k_rows` in `tests/test_sql_anomalies.py` scaling `server_logs` to 500,000 rows and verifying all 7 `vw_*` analytical views return in `<= 5.0s`.
+  - Ran full `pytest -W error --cov=src --cov-report=term-missing`: 81/81 passed with 92% overall coverage (`src/etl/loader.py` 98%, `src/etl/transformers.py` 95%, `src/generator/generate_logs.py` 95%, `src/etl/reporting.py` 94%, `src/config.py` 93%, `src/etl/run_pipeline.py` 88%, `src/etl/parsers.py` 85%).
+- Files changed: `tests/test_reconciliation.py`, `tests/test_sql_anomalies.py`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`.
+- Learnings for future iterations:
+  - `transform_web_chunk(..., occurrence_counts=Counter())` tracks `Counter[bytes]` keys internally; always annotate `Counter[bytes]` cleanly under strict mypy.
+  - `coverage.py` adds ~3-4x overhead to pure-Python generation loops during `pytest --cov`; keeping the 500k parse+transform microbenchmark direct and cleaning up the 500k SQL latency batch in `finally:` keeps CI coverage runs accurate without bloating DB state.
+---

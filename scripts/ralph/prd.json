@@ -255,8 +255,8 @@
         "Typecheck passes"
       ],
       "priority": 14,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Added DB quarantine breach rollback (exit 7), mid-load OperationalError rollback (FAILED batch + zero partial rows), 500k-line parse+transform throughput/RSS benchmark (psutil, <= 512 MB and > 50k lines/s), CLI validation error branch tests in tests/test_reconciliation.py, and 500k-row <= 5s latency gate across all 7 SQL views in tests/test_sql_anomalies.py. Verified 81/81 tests passing under pytest -W error --cov=src with 92% total coverage (etl 85%-98%, generator 95%), ruff check/format, and mypy."
     },
     {
       "id": "US-015",
