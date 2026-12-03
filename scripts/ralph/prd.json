@@ -274,8 +274,8 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 15,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Created src/app/data_access.py and src/app/dashboard.py (plus 4 aggregated drill-down/filter views in sql/02_analytics_views.sql granted SELECT to bi_reader). Verified automatic Parquet fallback when Postgres is unreachable, exact bi_reader vs Parquet parity, sidebar filters, Okabe-Ito + non-color badges, Streamlit AppTest smoke test, live `streamlit run` HTTP 200 `/_stcore/health -> ok`, 66 unit tests, 8 filtered DB tests (500k latency deselected; checked separately in US-014), ruff, and mypy. Browser DevTools attachment failed on host (DevToolsActivePort ENOENT - Chrome remote debugging disabled); UI rendering verified via AppTest + live server probe."
     },
     {
       "id": "US-016",

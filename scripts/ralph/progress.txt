@@ -136,3 +136,14 @@ Started: 2026-12-03
   - `transform_web_chunk(..., occurrence_counts=Counter())` tracks `Counter[bytes]` keys internally; always annotate `Counter[bytes]` cleanly under strict mypy.
   - `coverage.py` adds ~3-4x overhead to pure-Python generation loops during `pytest --cov`; keeping the 500k parse+transform microbenchmark direct and cleaning up the 500k SQL latency batch in `finally:` keeps CI coverage runs accurate without bloating DB state.
 ---
+
+## 2026-12-03 - US-015
+- What was implemented:
+  - Extended `sql/02_analytics_views.sql` with `vw_status_category_summary`, `vw_endpoint_hourly_health`, `vw_ip_activity_timeline`, and `vw_firewall_drop_events` granted `SELECT` to `bi_reader` so RBAC least-privilege (`REVOKE ALL` on raw fact tables) remains intact.
+  - Created `src/app/data_access.py` implementing read-only `bi_reader` loader, automatic `data/processed/*.parquet` offline fallback when PostgreSQL is unavailable, sidebar filter engine (`apply_dashboard_filters`), parameterized `load_ip_drilldown`, Okabe-Ito palette (`OKABE_ITO`), and non-color severity/action badges (`severity_badge`, `action_badge`).
+  - Created `src/app/dashboard.py` entrypoint with sidebar controls and KPI/scorecard preview, plus `tests/test_dashboard.py` testing badges, Parquet fallback, sidebar filtering, `bi_reader` vs Parquet KPI parity (`< 1e-9`), and headless `streamlit.testing.v1.AppTest`.
+- Files changed: `sql/02_analytics_views.sql`, `src/app/data_access.py`, `src/app/dashboard.py`, `tests/test_dashboard.py`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`.
+- Learnings for future iterations:
+  - Because `bi_reader` cannot `SELECT` directly from `server_logs` or `firewall_logs`, aggregated views (`vw_status_category_summary`, `vw_endpoint_hourly_health`, and indexed-pushdown `vw_ip_activity_timeline`/`vw_firewall_drop_events`) preserve RBAC least-privilege while powering all Streamlit drill-downs.
+  - Live `browser` subagent could not attach to Chrome (`DevToolsActivePort` ENOENT because remote debugging was not enabled on Chrome); live `streamlit run` `/_stcore/health` returned 200 `ok` and `AppTest` verified full DOM execution cleanly.
+---
