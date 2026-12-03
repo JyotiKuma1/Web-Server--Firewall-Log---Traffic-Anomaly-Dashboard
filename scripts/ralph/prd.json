@@ -203,8 +203,8 @@
         "Typecheck passes"
       ],
       "priority": 11,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Implemented vw_kpi_executive_summary, vw_hourly_traffic_anomalies, vw_endpoint_reliability_health (including rolling 2h outage window peak_2h_5xx_pct + overall pct_5xx), and 168-cell vw_traffic_heatmap_matrix in sql/02_analytics_views.sql with bi_reader SELECT grants and integration tests in tests/test_sql_anomalies.py. Verified 59 unit tests and 9 DB tests (-W error), ruff, and mypy."
     },
     {
       "id": "US-012",

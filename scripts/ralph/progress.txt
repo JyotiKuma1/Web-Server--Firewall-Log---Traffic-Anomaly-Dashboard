@@ -86,3 +86,18 @@ Started: 2026-12-03
   - Use distinct loop variable names in `configure_logging` (`stream_handler` vs `existing_handler`) so `mypy` does not narrow `logging.Handler` to `StreamHandler`.
   - `@app.callback(invoke_without_command=True)` lets `python -m src.etl.run_pipeline --input ...` run directly while still allowing a `report` subcommand in `US-013`.
 ---
+
+## 2026-12-03 - US-011
+- What was implemented:
+  - Created `sql/02_analytics_views.sql` with `SET TIME ZONE 'UTC'` and 4 views parameterised from `config_thresholds`:
+    - `vw_kpi_executive_summary`
+    - `vw_hourly_traffic_anomalies` (trailing 24h window excluding current hour, zero-stddev safe Z-score)
+    - `vw_endpoint_reliability_health` (overall 4xx/5xx rates + sliding 2h outage-window `peak_2h_5xx_pct` + health classification)
+    - `vw_traffic_heatmap_matrix` (168 UTC day-of-week x hour cells via `generate_series`)
+  - Granted `SELECT` on all 4 views to `bi_reader`.
+  - Created `tests/test_sql_anomalies.py` covering executive KPI Pandas parity (<1e-9), non-UTC session consistency, `INC-3` anomaly detection, and `INC-4` `/api/v1/checkout` reliability ranking.
+- Files changed: `sql/02_analytics_views.sql`, `tests/test_sql_anomalies.py`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`.
+- Learnings for future iterations:
+  - Avoid bare `%` characters inside SQL files executed through SQLAlchemy `exec_driver_sql` with `psycopg` unless parameters are omitted, because psycopg parses `%` as placeholder syntax; also dispose SQLAlchemy engines in `try...finally` blocks in fixtures so failed setups never leave unclosed connection warnings under `-W error`.
+  - `INC-4` is a 2-hour outage (~107 errors) over a 10-day baseline, so exposing both overall `pct_5xx` and sliding 2-hour `peak_2h_5xx_pct` accurately surfaces `INC-4` as `Critical` (>15%) while preserving 10-day KPI math.
+---
