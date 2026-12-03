@@ -185,8 +185,8 @@
         "Typecheck passes"
       ],
       "priority": 10,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Verified Typer CLI (--input repeatable, --format/--type, --chunk-size, --force, --anonymize-ip, --export, --dry-run), reconciliation conservation assertions (exit 4 rollback), quarantine rate check (exit 7), exit codes 0-7, JSON structured logging, Parquet/CSV star-schema export, ruff, mypy, 59 unit + 6 DB tests."
     },
     {
       "id": "US-011",

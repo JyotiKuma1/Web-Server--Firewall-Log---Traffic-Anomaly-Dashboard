@@ -78,3 +78,11 @@ Started: 2026-12-03
 - **Learnings for future iterations:**
   - `CREATE TEMP TABLE ... (LIKE target EXCLUDING CONSTRAINTS)` retains `NOT NULL` on `id` (`BIGSERIAL`); use `CREATE TEMP TABLE ... ON COMMIT DROP AS SELECT <columns> FROM target WITH NO DATA` so `id` is omitted cleanly during `COPY`.
 ---
+
+## 2026-12-03 - US-010
+- Implemented `src/etl/run_pipeline.py` with Typer CLI (`@app.callback(invoke_without_command=True)`), streaming chunk reader (`islice`), `assert_reconciliation` (exit code 4 + DB rollback), `MAX_QUARANTINE_RATE` abort (exit code 7), exit codes 0-7, JSON structured logging (`run_id`/`batch_id`/`chunk`/`elapsed_ms`), and 8-table Parquet + CSV star-schema export (`--export`).
+- Added `tests/test_reconciliation.py`; verified `ruff`, `mypy`, 59 unit tests (`pytest -m "not db" -W error`), and 6 DB tests (`pytest -m db -W error`).
+- **Learnings for future iterations:**
+  - Use distinct loop variable names in `configure_logging` (`stream_handler` vs `existing_handler`) so `mypy` does not narrow `logging.Handler` to `StreamHandler`.
+  - `@app.callback(invoke_without_command=True)` lets `python -m src.etl.run_pipeline --input ...` run directly while still allowing a `report` subcommand in `US-013`.
+---
